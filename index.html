@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ur-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gali Cricket</title>
+<meta name="claude:search" content="A street cricket batting game in Roman Urdu. Time your shot and pick left, straight or right while avoiding the glass window, the neighbour aunty and the fielder. Evening alley scene, also known as tape ball cricket.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f3e6d0;--ink:#2b1d3a;--btn:#c8462f;--on:#fff8ea;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#1c1430;--ink:#f7e9c9}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1c1430;--ink:#f7e9c9}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Baloo 2',system-ui,sans-serif;text-align:center;touch-action:manipulation;user-select:none}
+main{max-width:min(420px,52vh);min-width:280px;margin:auto;padding:8px}
+canvas{width:100%;display:block;border-radius:14px}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+button{font:800 18px 'Baloo 2',system-ui,sans-serif;padding:16px 4px;border:0;border-radius:12px;background:var(--btn);color:var(--on);box-shadow:0 4px 0 #7d2a1d;cursor:pointer}
+button:active{transform:translateY(3px);box-shadow:none}
+p{margin:8px 0;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<canvas id="c" width="720" height="1080" aria-label="Gali Cricket ka maidan"></canvas>
+<div class="pad"><button data-l="0">⬅ Left</button><button data-l="1">⬆ Seedha</button><button data-l="2">Right ➡</button></div>
+<p><button id="v" style="font-size:14px;padding:6px 14px">🔊 Awaaz on</button></p>
+<p>Ball neeche peeli line par aaye to shot dabayen. Keyboard: ← ↑ →</p>
+</main>
+<script>
+const c=document.getElementById('c');let x=c.getContext('2d');
+let best=0;try{best=+localStorage.getItem('gali')||0}catch(e){}
+let S,ac;
+const pick=a=>a[Math.random()*a.length|0];
+function beep(f,d=.12,type='square'){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.08,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+function reset(){S={state:'start',runs:0,balls:0,anger:0,streak:0,clean:0,msg:'',sub:'',t:0,time:0,shake:0,fly:null,lanes:['free','glass','aunty'],tried:false,ammi:false,power:0,pw:false,spin:0,type:'',pop:null}}
+function next(){
+ S.balls++;S.lanes=['free','glass',Math.random()<.5?'aunty':'catch'].sort(()=>Math.random()-.5);
+ S.gold=S.balls%6==0;S.pw=S.power>0;if(S.power)S.power--;
+ const [type,speed,spin]=S.balls<3?['Seedhi ball',1,0]:pick([['Seedhi ball',1,0],['Tez ball!',.72,0],['Slow ball',1.4,0],['Spin: left ko ghumegi',1.1,-1],['Spin: right ko ghumegi',1.1,1]]);
+ S.type=type;S.spin=spin;S.pop=null;S.dur=Math.max(.8,1.6-S.balls*.022)*speed;
+ S.swing=false;S.fly=null;S.t=0;
+ if(S.balls>2&&Math.random()<.1){S.state='bike';S.time=2.4;S.v=Math.random()*4|0;S.msg='Ruko ruko!';S.sub=['Gadha gari aa rahi hai','Bakriyan guzar rahi hain','Kulfi wala aa gaya','Doodh wala guzar raha hai'][S.v];
+ if(S.v<2)[0,.35].forEach(t=>setTimeout(()=>beep(S.v?420:650,.3,'sawtooth'),t*1000));else{beep(1300,.12,'sine');setTimeout(()=>beep(1300,.2,'sine'),180)}
+ say([['Ruko ruko! Gadha aa raha hai','روکو روکو! گدھا آ رہا ہے'],['Bakriyan hatao yaar','بکریاں ہٹاؤ یار'],['Kulfi khoye wali!','قلفی کھوئے والی!'],['Doodh le lo!','دودھ لے لو!']][S.v])}
+ else{S.state='ready';S.time=.9;S.msg=S.type;S.sub=S.pw?'POWER SHOT: sheesha bhi bonus!':S.gold?'Sunehri ball! Run double':''}
+}
+function end(msg,sub,w=2.1){S.state='result';S.msg=msg;S.sub=sub;S.time=w}
+function out(msg){
+ S.streak=0;S.shake=.4;beep(140,.5,'sawtooth');
+ if(S.balls==1&&!S.tried){S.tried=true;return end('Pehli ball try thi!',msg+' Out nahi ginenge')}
+ over(msg)
+}
+function over(msg){
+ S.state='over';S.msg=msg;
+ if(S.runs>best){best=S.runs;S.sub='Naya record!';try{localStorage.setItem('gali',best)}catch(e){}}else S.sub='Record: '+best
+}
+function shot(l){
+ if(S.state=='start'||S.state=='over'){const go=S.state=='over';if(go&&S.shake>0)return;reset();next();return}
+ if(S.state!='bowl'||S.swing)return;
+ S.swing=true;S.swingT=0;S.side=l;
+ const e=S.t-1,a=Math.abs(e)*(S.pw?.7:S.spin&&l==1-S.spin?1.35:1);
+ if(a>.18){S.msg=e<0?'Jaldi ghuma diya!':'Der ho gayi!';beep(200);return}
+ const q=S.pw?3:a<.055?3:a<.11?2:1,z=S.lanes[l];
+ S.fly={l,p:0,q};beep(300+q*220,.15);
+ if(z=='glass'&&q>1&&!S.pw){beep(1800,.35,'sawtooth');S.pop={l,text:'CHHANAAK!',t:0,glass:1};return out('Sheesha toot gaya!')}
+ if(z=='catch'&&q<3&&!S.pw)return out('Chhotu ne catch pakar liya!');
+ let r=q==3?6:q==2?pick([2,4]):1;
+ S.streak=q==3?S.streak+1:0;
+ const josh=S.streak>=3;r*=(S.gold?2:1)*(josh?2:1);
+ S.runs+=r;
+ let bonus=0,say='';
+ if(z=='glass'&&S.pw){bonus=10;say='CHHANAAK! Power shot maaf';beep(1800,.35,'sawtooth')}
+ if(z=='aunty'&&q>1){bonus=3;say='Aunty: “Haye mera gamla!”'}
+ if(z=='catch'&&q==3){bonus=4;say='Chhotu: “Ammi ji, bacha lo!”'}
+ if(bonus){S.runs+=bonus;S.pop={l,text:'+'+bonus+' BONUS',t:0,glass:z=='glass'}}
+ let msg=r+' run! '+(q==3?pick(['Kya shot hai!','Chhat ke paar!','Mohalla hil gaya!']):q==2?'Achi timing':'Bas lag gayi'),sub=josh?'Mohalla josh mein, run double':'';
+ if(say)sub=say;
+ if(!S.pw&&(bonus||(z=='glass'&&q==1))){S.anger++;S.shake=.3;beep(500,.3,'triangle')}
+ if(S.anger>=3){S.anger=0;S.power=3;sub='Meter full! Agli 3 balls POWER SHOT';beep(880,.5)}
+ if(S.runs>=30&&!S.ammi){S.ammi=true;sub='Ammi: “Khana thanda ho raha hai!”'}
+ end(msg,sub)
+}
+const R=(a,b,w,h,col)=>{x.fillStyle=col;x.fillRect(a,b,w,h)};
+function T(s,a,b,size=18,col='#fff8ea'){x.font=`800 ${size}px 'Baloo 2',system-ui`;x.textAlign='center';x.lineJoin='round';x.lineWidth=4;x.strokeStyle='#2b1d3a';x.strokeText(s,a,b);x.fillStyle=col;x.fillText(s,a,b)}
+function poly(p,col){x.fillStyle=col;x.beginPath();p.forEach((v,i)=>i?x.lineTo(...v):x.moveTo(...v));x.fill()}
+function oval(a,b,rx,ry,col){x.fillStyle=col;x.beginPath();x.ellipse(a,b,rx,ry,0,0,7);x.fill()}
+function limb(p,w,col){x.strokeStyle=col;x.lineWidth=w;x.lineCap=x.lineJoin='round';x.beginPath();p.forEach((v,i)=>i?x.lineTo(...v):x.moveTo(...v));x.stroke()}
+const SKIN='#c68a5e';
+/* insaani character: o = kapray, pose aur andaz */
+function human(a,b,s,o){
+ x.save();x.translate(a,b);oval(0,1,20*s,5*s,'#0005');x.scale(s,s);
+ const bob=o.bob||0;
+ [-1,1].forEach(k=>{const st=(o.run||0)*k;limb([[k*5,-32],[k*7+st*5,-17-Math.max(0,st)*4],[k*8+st*9,-3-Math.max(0,st)*8]],8,o.pant);oval(k*9+st*9,-2-Math.max(0,st)*8,6,3.5,'#f4f1ea')});
+ x.translate(0,bob);
+ const g=x.createLinearGradient(-13,0,13,0);g.addColorStop(0,o.shirt);g.addColorStop(.6,o.shirt);g.addColorStop(1,o.dark);
+ poly([[-12,-57],[-6,-61],[6,-61],[12,-57],[9,-30],[-9,-30]],g);
+ if(o.dress)poly([[-10,-44],[10,-44],[15,-12],[-15,-12]],g);
+ const arms=o.arms||[[[-19,-44],[-17,-31]],[[19,-44],[17,-31]]];
+ arms.forEach((m,i)=>{const sh=[i?11:-11,-55];limb([sh,m[0]],7,o.shirt);limb([m[0],m[1]],5,SKIN);oval(...m[1],3,3,SKIN)});
+ R(-3,-66,6,7,SKIN);
+ if(o.dupatta){oval(0,-71,12,14,o.dupatta);limb([[-9,-66],[7,-52],[10,-34]],6,o.dupatta)}
+ oval(-8,-70,2,3,SKIN);oval(8,-70,2,3,SKIN);oval(0,-71,8.5,10,SKIN);
+ if(o.back){oval(0,-73,9.5,9,'#1d1410');if(o.num){x.font='800 14px system-ui';x.textAlign='center';x.fillStyle='#fff';x.fillText(o.num,0,-41)}}
+ else{x.fillStyle=o.dupatta||'#1d1410';x.beginPath();x.ellipse(0,-75,9,7,0,Math.PI,0);x.fill();
+  [-3.3,3.3].forEach(k=>{oval(k,-71,1.4,1.6,'#1d1410');limb([[k-2,-74-(o.angry?k/3:0)],[k+2,-74+(o.angry?k/3:0)]],1.2,'#1d1410')});
+  limb([[0,-70],[-1,-67]],1,'#8f5a3a');limb(o.angry?[[-3,-63],[0,-65],[3,-63]]:[[-3,-65],[0,-63],[3,-65]],1.3,'#6e2f2a')}
+ x.restore()
+}
+/* background ek dafa bana kar rakhte hain */
+const bg=document.createElement('canvas');bg.width=720;bg.height=1080;
+(function(){const y=bg.getContext('2d'),old=x;x=y;x.scale(2,2);
+ let g=x.createLinearGradient(0,0,0,210);g.addColorStop(0,'#1f2a5c');g.addColorStop(.6,'#8a4f7d');g.addColorStop(1,'#ffb36b');R(0,0,360,540,g);
+ for(let i=0;i<30;i++)oval(Math.random()*360,Math.random()*90,.8,.8,'#fff9');
+ [[[[0,45],[110,140],[110,200],[0,430]],'#a4513c'],[[[360,45],[250,140],[250,200],[360,430]],'#2f7f78']].forEach(([p,col],side)=>{
+  poly(p,col);x.save();x.clip();for(let r=40;r<440;r+=11)for(let i=-1;i<8;i++){const a=(side?250:0)+i*24+(r%22?12:0);R(a,r,22,1.2,'#0003');R(a,r,1.2,11,'#0003')}
+  const s=x.createLinearGradient(side?250:110,0,side?360:0,0);s.addColorStop(0,'#0007');s.addColorStop(1,'#0000');R(0,0,360,540,s);x.restore()});
+ g=x.createLinearGradient(0,190,0,540);g.addColorStop(0,'#5b5266');g.addColorStop(1,'#9a8c93');poly([[110,190],[250,190],[380,545],[-20,545]],g);
+ poly([[165,200],[195,200],[250,480],[110,480]],'#b39473');
+ for(let i=0;i<500;i++){const b=195+Math.random()*345;oval(Math.random()*360,b,1.3,.8,Math.random()<.5?'#0003':'#fff2')}
+ R(110,108,140,84,'#d9b06f');R(106,104,148,7,'#8d6038');R(165,140,30,52,'#5a3a2a');[122,212].forEach(a=>{R(a,128,26,26,'#3a2a3a');R(a+3,131,20,20,'#ffd978')});
+ [[30,170],[72,200],[288,200],[330,170]].forEach(([a,b])=>{R(a-15,b-22,32,45,'#3a2233');const w=x.createRadialGradient(a,b,2,a,b,34);w.addColorStop(0,'#ffd97899');w.addColorStop(1,'#ffd97800');R(a-34,b-34,68,68,w);R(a-11,b-18,11,36,'#ffd978');R(a+2,b-18,11,36,'#ffc65c');R(a-18,b+23,38,5,'#2b1d3a')});
+ limb([[0,70],[90,100],[180,103],[270,95],[360,60]],1.2,'#1d1430');
+ [['#e85d75',60],['#4db6e5',92],['#f4d35e',290]].forEach(([col,a])=>poly([[a,91],[a+22,93],[a+19,118],[a+3,116]],col));
+ x=old})();
+function draw(now){
+ x.setTransform(2,0,0,2,0,0);x.save();if(S.shake>0)x.translate(Math.random()*8-4,Math.random()*8-4);
+ x.drawImage(bg,0,0,360,540);
+ const idle=Math.sin(now/300)*1.2,kx=100+Math.sin(now/900)*30;poly([[kx,30],[kx+14,48],[kx,66],[kx-14,48]],'#ff5d73');limb([[kx,66],[kx-20,140]],.6,'#fff8');
+ const names={free:['KHALI','#7ed957'],glass:['SHEESHA','#8fe3ff'],aunty:['AUNTY','#ff8fa3'],catch:['CHHOTU','#ffd23f']},on=S.state!='start'&&S.state!='over';
+ if(on)S.lanes.forEach((z,i)=>{const a=[55,180,305][i],b=i==1?215:262;
+  if(z=='aunty')human(a,b+75,1.05,{shirt:'#d6336c',dark:'#8e1f49',pant:'#6b2348',dress:1,dupatta:'#7b4bb3',angry:S.anger>0,bob:idle,arms:[[[-20,-42],[-9,-34]],[[22,-58],[18+Math.sin(now/120)*(S.anger?4:0),-76]]]});
+  if(z=='catch')human(a,b+72,.85,{shirt:'#f4a624',dark:'#b36f0c',pant:'#33415c',bob:idle,arms:[[[-17,-40],[-5,-43]],[[17,-40],[5,-43]]]});
+  if(z=='glass'){R(a-24,b+4,48,48,'#5a3a2a');const g=x.createLinearGradient(a-20,b,a+20,b+50);g.addColorStop(0,'#e4fbff');g.addColorStop(1,'#4aa9c9');R(a-20,b+8,40,40,g);R(a-2,b+8,4,40,'#5a3a2a');R(a-20,b+26,40,4,'#5a3a2a');limb([[a-15,b+22],[a-7,b+13]],2,'#fff')}
+  T(names[z][0],a,b-10,14,names[z][1])});
+ /* bowler: daud kar arm ghumata hai */
+ const run=S.state=='ready'?1-S.time/.9:S.state=='bowl'?1:0,w=S.state=='ready'?run*7:S.state=='bowl'?7+S.t*3:.3;
+ human(on&&S.lanes[1]!='free'?150:180,200+run*20,.62+run*.08,{shirt:'#3b6fd8',dark:'#22438a',pant:'#2b2d42',run:S.state=='ready'?Math.sin(now/70):0,arms:[[[-20,-48],[-22,-36]],[[11+Math.sin(w)*13,-55-Math.cos(w)*13],[11+Math.sin(w)*26,-55-Math.cos(w)*26]]]});
+ R(70,463,220,5,'#ffd23f');
+ for(let i=-1;i<2;i++){R(214+i*9,447,5,52,'#c9955c');R(214+i*9,447,2,52,'#e8bd85')}R(204,445,25,3,'#7a4e2b');
+ /* batsman aur balla */
+ const sw=S.swing?Math.min(1,(S.swingT+=.12)):0,ang=S.swing?.5+([1.5,2.7,-2.1][S.side]-.5)*sw:.5+Math.sin(now/250)*.06;
+ const hx=14-Math.sin(ang)*14,hy=-40+Math.cos(ang)*10,hands=[hx,hy];
+ human(140,522,1.6,{shirt:'#1f9d6b',dark:'#0f5e40',pant:'#e9e4d8',back:1,num:'7',bob:S.swing?0:idle*.5,arms:[[[-8,-41],hands],[[18,-43],hands]]});
+ x.save();x.translate(140+hx*1.6,522+hy*1.6);x.rotate(ang);R(-3,-4,6,22,'#2b1d3a');const bt=x.createLinearGradient(-8,0,8,0);bt.addColorStop(0,'#f1cd92');bt.addColorStop(1,'#b98346');x.fillStyle=bt;x.beginPath();x.roundRect(-8,16,16,55,5);x.fill();x.restore();
+ if(S.state=='bowl'||S.fly){let bx=180,by=170+Math.min(S.t,1.25)**2*295,br=3+S.t*7;bx+=S.spin*Math.max(0,S.t-.65)*95;let h=S.t<.65?Math.sin(S.t/.65*Math.PI)*25:Math.sin((S.t-.65)*4)*18;
+  if(S.fly){const p=S.fly.p;bx=180+(S.fly.l-1)*p*170;by=465-p*(150+S.fly.q*85);br=11-p*6;h=Math.sin(p*Math.PI)*S.fly.q*28}
+  else oval(bx,by+br,br,br*.35,'#0005');
+  const g=x.createRadialGradient(bx-br/3,by-h-br/3,1,bx,by-h,br);g.addColorStop(0,'#fff');g.addColorStop(.4,S.gold?'#ffb000':'#dcf53c');g.addColorStop(1,S.gold?'#a86400':'#7c9410');oval(bx,by-h,br,br,g);R(bx-br,by-h-1.5,br*2,3,'#c8462f')}
+ if(S.state=='bike'){const a=-110+(2.4-S.time)*215,s=Math.sin(now/90)*4;
+  const wheel=(k,r)=>{oval(k,328,r,r,'#3a2414');oval(k,328,r-3,r-3,'#b39473');for(let i=0;i<4;i++){const q=now/150+i*.785;limb([[k-Math.cos(q)*r,328-Math.sin(q)*r],[k+Math.cos(q)*r,328+Math.sin(q)*r]],1.5,'#3a2414')}oval(k,328,3,3,'#3a2414')};
+  if(S.v==0){R(a-32,300,70,16,'#8d5a2b');R(a-26,284,26,18,'#d9c08a');R(a-2,290,24,12,'#c9a96a');wheel(a,18);human(a+28,306,.65,{shirt:'#e9e4d8',dark:'#bbb3a0',pant:'#e9e4d8'});limb([[a+38,308],[a+68,312]],3,'#5a3a2a');
+   [-1,1].forEach(k=>{limb([[a+74,316],[a+74+s*k,342]],5,'#77706a');limb([[a+100,316],[a+100-s*k,342]],5,'#77706a')});oval(a+88,310,23,13,'#8d857d');limb([[a+104,306],[a+117,288]],11,'#8d857d');oval(a+123,287,12,8,'#8d857d');oval(a+132,290,5,5,'#d8d0c4');limb([[a+116,282],[a+111,265]],4,'#77706a');limb([[a+122,281],[a+123,264]],4,'#77706a');oval(a+123,285,1.5,1.5,'#111');limb([[a+66,306],[a+58,322]],3,'#554f4a')}
+  else if(S.v==1)[0,48,92].forEach((d,i)=>{const b=a+d,col=['#f2eee6','#3a2a22','#b9804f'][i],h=Math.abs(Math.sin(now/100+i))*4;[-12,-6,7,13].forEach((l,n)=>limb([[b+l,320-h],[b+l+(n%2?s:-s),340]],3,col));oval(b,318-h,18,11,col);oval(b+19,307-h,8,7,col);limb([[b+17,302-h],[b+12,294-h]],2,'#6b5a45');limb([[b+20,314-h],[b+19,321-h]],4,col);oval(b+22,305-h,1.2,1.2,'#111')});
+  else{if(S.v==2){R(a+8,296,56,26,'#d6336c');R(a+8,296,56,6,'#ffd23f');limb([[a+36,296],[a+36,262]],2,'#444');poly([[a+8,268],[a+36,250],[a+64,268]],'#1f8a4c');T('KULFI',a+36,316,12);wheel(a+20,11);wheel(a+54,11)}
+   else{wheel(a+10,14);wheel(a+56,14);limb([[a+10,328],[a+30,308],[a+56,328],[a+30,328],[a+30,308],[a+50,306]],3,'#222');[a+4,a+20].forEach(k=>{R(k-7,300,14,24,'#c9d1d6');R(k-4,295,8,6,'#8c979e')})}
+   human(S.v==2?a-10:a+34,S.v==2?338:322,.75,{shirt:'#4a78b5',dark:'#2d4f7d',pant:'#33415c',run:S.v==2?Math.sin(now/110):0})}}
+ if(S.pop){const p=S.pop,a=[55,180,305][p.l],k=Math.min(1,p.t+=.02);if(p.glass)for(let i=0;i<14;i++){const r=i*.45,d=10+k*55;poly([[a+Math.cos(r)*d,285+Math.sin(r)*d+k*k*40],[a+Math.cos(r)*d+7,288+Math.sin(r)*d+k*k*40],[a+Math.cos(r)*d+2,295+Math.sin(r)*d+k*k*40]],'#cdf6ff')}T(p.text,Math.max(65,Math.min(295,a)),255-k*45,24,'#7ed957')}
+ if(S.pw){x.strokeStyle='#ffd23f';x.lineWidth=3;x.beginPath();x.ellipse(140,524,48+Math.sin(now/90)*5,13,0,0,7);x.stroke();T('⚡ POWER',300,52,18,'#ffd23f')}
+ T('Runs '+S.runs,58,28,22);T('Record '+best,300,28,16);T('Ghussa '+'🔥'.repeat(S.anger)+'▫️'.repeat(Math.max(0,3-S.anger)),180,28,14);
+ if(S.state=='start'){R(20,120,320,290,'#2b1d3ae8');T('Gali Cricket',180,175,38,'#ffd23f');
+  ['KHALI: poore run','SHEESHA: zor se laga to out','Aunty/Chhotu ko hit: bonus + ghussa','Ghussa full: 3 power shots','3 perfect lagatar: run double','Koi bhi button dabayen'].forEach((s,i)=>T(s,180,220+i*33,i==5?20:16,i==5?'#7ed957':'#fff8ea'))}
+ else if(S.state=='over'){R(20,150,320,210,'#2b1d3ae8');T('Game over',180,195,32,'#ff8fa3');T(S.msg,180,235,18);T(S.runs+' run',180,285,40,'#ffd23f');T(S.sub,180,315);T('Dobara: button dabayen',180,345,16,'#7ed957')}
+ else{if(S.msg)T(S.msg,180,82,21,'#ffd23f');if(S.sub)T(S.sub,180,130,15)}
+ x.restore()
+}
+let voice=true,flash=0,party=0;
+const vb=document.getElementById('v');
+vb.onclick=()=>{voice=!voice;vb.textContent=voice?'🔊 Awaaz on':'🔇 Awaaz off';if(!voice&&window.speechSynthesis)speechSynthesis.cancel()};
+function say(l){
+ if(!voice||!window.speechSynthesis)return;
+ const vs=speechSynthesis.getVoices(),ur=vs.find(v=>/^ur/i.test(v.lang)),u=new SpeechSynthesisUtterance(ur?l[1]:l[0]);
+ const v=ur||vs.find(v=>/(hi|en)[-_]IN/i.test(v.lang));if(v){u.voice=v;u.lang=v.lang}
+ u.rate=1.1;u.pitch=1.15;speechSynthesis.cancel();speechSynthesis.speak(u)
+}
+const L={
+ six:[['Kya shaandaar chakka!','کیا شاندار چھکا!'],['Ball gayi chhat ke paar!','گیند گئی چھت کے پار!'],['Poora mohalla khara ho gaya!','پورا محلہ کھڑا ہو گیا!']],
+ four:[['Zabardast chauka!','زبردست چوکا!'],['Gali cheer di!','گلی چیر دی!'],['Fielder dekhta reh gaya!','فیلڈر دیکھتا رہ گیا!']],
+ one:[['Bhaag bhaag, run le!','بھاگ بھاگ، رن لے!'],['Samajhdari wala shot','سمجھداری والا شاٹ']],
+ miss:[['Ankhein khol ke khelo yaar!','آنکھیں کھول کے کھیلو یار!'],['Baal baal bach gaye!','بال بال بچ گئے!']],
+ out:[['Out! Chalo ab fielding karo','آؤٹ! چلو اب فیلڈنگ کرو'],['Aray yaar, wicket gayi!','ارے یار، وکٹ گئی!']],
+ lvl:[['Target poora! Kamaal kar diya','ٹارگٹ پورا! کمال کر دیا']],
+ try:[['Pehli ball try thi!','پہلی بال ٹرائی تھی!']]};
+function noise(d,f,vol){try{ac=ac||new AudioContext();const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/a.length);const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;fl.type='bandpass';fl.frequency.value=f;g.gain.value=vol;s.connect(fl).connect(g).connect(ac.destination);s.start()}catch(e){}}
+const _reset=reset,_shot=shot,_end=end,_over=over,_draw=draw;
+reset=()=>{_reset();S.level=1;S.target=15;S.timing=null};
+shot=l=>{if(S.state=='bowl'&&!S.swing){S.timing=S.t-1;if(Math.abs(S.timing)<=.18){noise(.08,1500,.9);navigator.vibrate&&navigator.vibrate(30)}}_shot(l)};
+end=(m,s,w)=>{
+ const r=parseInt(m)||0;if(r==1&&Math.random()<.35)s='Ball naali mein! Dho kar lao';let k=r>=6?'six':r>=4?'four':r?'one':/try/.test(m)?'try':'miss';
+ if(r>=4){noise(1.6,900,.2);flash=1}
+ if(S.runs>=S.target){S.level++;S.target+=15+S.level*5;k='lvl';s='Level '+S.level+'! Naya target '+S.target;party=2.5;noise(2,1100,.25)}
+ say(pick(L[k]));_end(m,s,w)};
+over=m=>{_over(m);noise(1.2,300,.25);say(pick(L.out))};
+draw=now=>{
+ _draw(now);
+ flash=Math.max(0,flash-.015);party=Math.max(0,party-.016);
+ [[18,66,'#f4a624'],[48,92,'#4db6e5'],[312,92,'#e85d75'],[343,65,'#7ed957']].forEach(([a,b,col],i)=>{const j=flash?Math.abs(Math.sin(now/90+i))*12:0;human(a,b-j,.55,{shirt:col,dark:col,pant:'#2b2d42',arms:flash?[[[-18,-62],[-16,-78]],[[18,-62],[16,-78]]]:null})});
+ if(party)for(let i=0;i<40;i++)R((i*97+now/20)%360,(i*53+now/(6+i%4))%540,5,8,['#ffd23f','#7ed957','#ff5d73','#8fe3ff'][i%4]);
+ if(S.state=='start'||S.state=='over')return;
+ T('Level '+S.level+': '+S.runs+'/'+S.target,62,52,15);
+ R(236,506,112,14,'#2b1d3a');R(239,509,106,8,'#c8462f');
+ const pos=t=>239+Math.max(0,Math.min(1,(t-.6)/.65))*106;
+ R(pos(.89),509,pos(1.11)-pos(.89),8,'#ffd23f');R(pos(.945),509,pos(1.055)-pos(.945),8,'#7ed957');
+ const t=S.swing?1+S.timing:S.state=='bowl'?S.t:.6;R(pos(t)-2,502,4,22,'#fff');
+ T('Timing',292,498,13)
+};
+/* Pakistani mohallay ki gali */
+(function(){const y=bg.getContext('2d'),old=x;x=y;x.setTransform(2,0,0,2,0,0);
+ let g=x.createLinearGradient(0,0,0,200);g.addColorStop(0,'#5d9fd6');g.addColorStop(1,'#ffe0b0');R(0,0,360,540,g);
+ const P=(s,u,v)=>{const a=110*u,t=45+95*u,b=430-230*u;return[s?360-a:a,t+v*(b-t)]};
+ const Q=(s,u,U,v,V,col)=>poly([P(s,u,v),P(s,U,v),P(s,U,V),P(s,u,V)],col);
+ const L=(s,u,v,U,V,w,col)=>limb([P(s,u,v),P(s,U,V)],w,col);
+ [0,1].forEach(s=>{
+  const walls=s?['#8fb9a8','#c9785a','#d8c27a']:['#c65f46','#e3b27a','#9bb4c9'];
+  [0,.38,.7].forEach((u,i)=>{const U=[.38,.7,1][i],m=(U-u);
+   Q(s,u,U,0,1,walls[i]);Q(s,u,U,0,.035,'#f1e6cf');Q(s,u,U,.9,1,'#0003');
+   /* lohay ka darwaza */
+   const d=u+m*.18,D=u+m*.62;Q(s,d-.015,D+.015,.58,1,'#e9ddc3');Q(s,d,D,.6,1,(i+s)%2?'#1f6f54':'#2456a6');
+   for(let k=1;k<6;k++)L(s,d+(D-d)*k/6,.62,d+(D-d)*k/6,.99,1,'#0006');L(s,d,.75,D,.75,2,'#d9b44a');
+   /* jharoka aur jangla */
+   Q(s,u+m*.2,u+m*.8,.14,.38,'#5a3a2a');Q(s,u+m*.25,u+m*.48,.17,.36,'#ffd978');Q(s,u+m*.52,u+m*.75,.17,.36,'#7fc4d6');
+   Q(s,u+m*.1,u+m*.9,.38,.41,'#6d5a50');L(s,u+m*.1,.3,u+m*.9,.3,1.5,'#222');for(let k=0;k<=9;k++)L(s,u+m*(.1+k*.089),.3,u+m*(.1+k*.089),.39,1,'#222');
+   for(let k=0;k<14;k++){const a=P(s,u+Math.random()*m,.45+Math.random()*.5);R(a[0],a[1],8,3,'#8a3b2a55')}
+  });
+  Q(s,0,1,.975,1,'#3d4a3a');
+ });
+ /* gali ke aakhir mein ghar, chai dhaba aur masjid ka minar */
+ R(208,62,10,60,'#f1e6cf');oval(213,62,8,9,'#2e8b6a');
+ R(110,112,140,88,'#d9a873');R(106,106,148,8,'#8d6038');R(122,124,22,26,'#2456a6');R(216,124,22,26,'#1f6f54');
+ R(132,158,96,9,'#c8462f');for(let i=0;i<8;i++)R(132+i*12,167,6,6,'#fff1d6');R(140,173,80,27,'#3a2a2a');
+ x.font='800 9px system-ui';x.textAlign='center';x.fillStyle='#fff';x.fillText('چائے ہوٹل',180,166);
+ /* paani ki tankiyan */
+ [[26,52],[322,54]].forEach(([a,b])=>{R(a-4,b-18,24,28,'#2b6cb8');oval(a+8,b-18,12,4,'#4a8fdb');R(a-4,b-8,24,2,'#1d4a80')});
+ /* sarak aur naali */
+ g=x.createLinearGradient(0,200,0,540);g.addColorStop(0,'#8c8079');g.addColorStop(1,'#b3a396');poly([[110,200],[250,200],[380,545],[-20,545]],g);
+ limb([[112,202],[6,450]],5,'#4a5244');limb([[248,202],[354,450]],5,'#4a5244');
+ poly([[165,205],[195,205],[250,485],[110,485]],'#c4a882');
+ for(let i=0;i<600;i++){const b=202+Math.random()*340;oval(Math.random()*360,b,1.4,.8,Math.random()<.5?'#0003':'#fff3')}
+ /* rickshaw */
+ poly([[262,214],[266,196],[284,192],[292,214]],'#1f8a4c');R(261,212,33,13,'#f2c230');[267,289].forEach(a=>oval(a,227,5,5,'#111'));
+ /* jhandiyan, taarein, khamba */
+ R(96,40,4,170,'#4a3b32');R(86,52,24,3,'#4a3b32');
+ for(let i=0;i<6;i++){x.strokeStyle='#222';x.lineWidth=.8;x.beginPath();x.moveTo(98,53+i*3);x.quadraticCurveTo(180+i*14,75+i*13,360,35+i*19);x.stroke();if(i<3){x.beginPath();x.moveTo(0,40+i*24);x.quadraticCurveTo(40,85+i*12,98,54+i*3);x.stroke()}}
+ for(let i=0;i<17;i++){const a=8+i*21,b=92+Math.sin(i/16*Math.PI)*22;limb([[a,b],[a+21,92+Math.sin((i+1)/16*Math.PI)*22]],.7,'#fff');poly([[a+4,b],[a+17,b+2],[a+10,b+14]],i%2?'#0a7a3f':'#fff')}
+ x=old})();
+/* meme stickers */
+const M={
+ six:[['🥳','Pawri ho rahi hai!','پارٹی ہو رہی ہے!'],['🌦️','Qudrat ka nizam!','قدرت کا نظام!'],['🤩','Just looking like a wow!','جسٹ لکنگ لائک اے واؤ!'],['🚀','Ek number, tujhi kamar!','ایک نمبر!'],['🔥','Jhakaas! Ball gayi Dubai!','جھکاس! گیند گئی دبئی!'],['💰','Paisa hi paisa hoga!','پیسہ ہی پیسہ ہوگا!']],
+ four:[['😎','Waqt badal diya, jazbaat badal diye!','وقت بدل دیا، جذبات بدل دیے!'],['😏','Jalwa hai hamara!','جلوہ ہے ہمارا!'],['🚚','Tum to bade heavy driver ho!','تم تو بڑے ہیوی ڈرائیور ہو!'],['☕','Shot is fantastic!','شاٹ از فینٹیسٹک!']],
+ one:[['😌','Thora thora, magar pyar se','تھوڑا تھوڑا، مگر پیار سے'],['🐢','Aaram se, jaldi kya hai','آرام سے، جلدی کیا ہے'],['🤏','Chhota packet, bara dhamaka','چھوٹا پیکٹ، بڑا دھماکہ']],
+ miss:[['🤦','Bhai, maro mujhe maro!','بھائی مارو، مجھے مارو!'],['😤','Control, control!','کنٹرول، کنٹرول!'],['🧐','Yeh kya tha bhai?','یہ کیا تھا بھائی؟'],['😶','Itna sannata kyun hai bhai?','اتنا سناٹا کیوں ہے بھائی؟']],
+ out:[['😭','Khatam, tata, goodbye!','ختم، ٹاٹا، گڈ بائے!'],['🌧️','Yeh bhi qudrat ka nizam hai','یہ بھی قدرت کا نظام ہے'],['😵','Moye moye ho gaya!','موئے موئے ہو گیا!'],['🫡','Ab ghar jao, chai piyo','اب گھر جاؤ، چائے پیو']]};
+let meme=null;
+function showMeme(k){let m;do m=pick(M[k]);while(meme&&m==meme.last);meme={m,last:m,t:0};say([m[1],m[2]])}
+const e2=end,o2=over,d2=draw,r2=reset;
+reset=()=>{r2();meme=null};
+end=(msg,s,w=2.1)=>{const r=parseInt(msg)||0,k=r>=6?'six':r>=4?'four':r?'one':!/try/.test(msg)?'miss':null;e2(msg,s,k?2.8:w);if(k)showMeme(k)};
+over=msg=>{o2(msg);showMeme('out')};
+draw=now=>{d2(now);if(!meme)return;meme.t+=1/60;
+ const over_=S.state=='over';if(!over_&&(meme.t>2.4||S.state=='bowl')){meme=null;return}
+ const k=Math.min(1,meme.t*5),[face,text]=meme.m;x.save();x.translate(180,over_?418:200);x.rotate(Math.sin(now/200)*.04-.03);x.scale(k,k);
+ R(-145,-34,290,68,'#2b1d3a');R(-140,-29,280,58,'#ffd23f');x.font='34px system-ui';x.textAlign='center';x.fillStyle='#000';x.fillText(face,-112,12);
+ let size=20;x.font=`800 ${size}px 'Baloo 2',system-ui`;while(x.measureText(text).width>215&&size>11)x.font=`800 ${--size}px 'Baloo 2',system-ui`;
+ x.fillStyle='#2b1d3a';x.fillText(text,26,7);x.restore()};
+let last=0;
+function loop(now){
+ const d=Math.min((now-last)/1000,.05);last=now;
+ S.shake=Math.max(0,S.shake-d);
+ if(S.fly)S.fly.p=Math.min(1,S.fly.p+d*1.8);
+ if(S.state=='ready'&&(S.time-=d)<=0){S.state='bowl';beep(660,.06)}
+ else if(S.state=='bowl'){S.t+=d/S.dur;
+  if(S.t>1.2&&!S.fly){if(Math.random()<.7){beep(90,.3);out('Bowled! Middle stump gaya')}else end('Bach gaye!','Ball stump ke paas se nikli')}}
+ else if(S.state=='bike'&&(S.time-=d)<=0){S.state='ready';S.time=.8;S.msg='Chalo, khelo';S.sub=''}
+ else if(S.state=='result'&&(S.time-=d)<=0)next();
+ draw(now);requestAnimationFrame(loop)
+}
+document.querySelectorAll('button').forEach(b=>b.addEventListener('pointerdown',()=>shot(+b.dataset.l)));
+document.querySelectorAll('button').forEach(b=>b.addEventListener('click',e=>{if(!e.detail)shot(+b.dataset.l)}));
+addEventListener('keydown',e=>{const l={ArrowLeft:0,ArrowUp:1,ArrowRight:2}[e.key];if(l!=null&&!e.repeat){e.preventDefault();shot(l)}});
+reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
